@@ -97,8 +97,8 @@ python -m pytest
 
 ### Common flags
 
-- `--path` (repeatable; defaults to config values)
-- `--force` (scan ignored target directories for this run)
+- `-p` / `--path` (repeatable; defaults to config values)
+- `-f` / `--force` (scan ignored target directories for this run)
 - `--exclude-hidden` / `--no-exclude-hidden` (toggle hidden subfolders)
 - `--max-workers` (parallelism for Git checks, default: config value)
 
@@ -123,7 +123,7 @@ Blank lines and lines starting with `#` are ignored.
 To scan an ignored target directory, use `--force`:
 
 ```bash
-repo-check --path "$HOME/workspaces/archive" --force
+repo-check -p "$HOME/workspaces/archive" -f
 ```
 
 Each ignored target is scanned as a separate root. Ignore entries for other folders,

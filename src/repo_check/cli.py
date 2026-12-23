@@ -616,12 +616,14 @@ def build_parser(defaults: dict) -> argparse.ArgumentParser:
         )
     )
     parser.add_argument(
+        "-p",
         "--path",
         action="append",
         default=None,
         help="Target directory to scan (repeatable; defaults to configured paths).",
     )
     parser.add_argument(
+        "-f",
         "--force",
         action="store_true",
         help="Scan ignored target directories while applying other ignore rules.",

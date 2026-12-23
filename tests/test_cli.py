@@ -94,8 +94,11 @@ def test_find_ignored_targets_resolves_paths(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("include_parent", [False, True])
+@pytest.mark.parametrize(
+    ("path_flag", "force_flag"), [("--path", "--force"), ("-p", "-f")]
+)
 def test_force_scans_ignored_target(
-    tmp_path: Path, monkeypatch, capsys, include_parent
+    tmp_path: Path, monkeypatch, capsys, include_parent, path_flag, force_flag
 ):
     archive = tmp_path / "archive"
     (archive / "visible").mkdir(parents=True)
@@ -113,9 +116,9 @@ def test_force_scans_ignored_target(
         "_load_ignore_entries",
         lambda: [archive_ignore, "ignored-child", "ignored-sibling"],
     )
-    args = ["repo-check", "--path", str(archive)]
+    args = ["repo-check", path_flag, str(archive)]
     if include_parent:
-        args.extend(["--path", str(tmp_path)])
+        args.extend([path_flag, str(tmp_path)])
 
     monkeypatch.setattr(cli.sys, "argv", args)
     with pytest.raises(SystemExit) as error:
@@ -123,7 +126,7 @@ def test_force_scans_ignored_target(
     assert error.value.code == 2
     assert f"target path is also ignored: {archive}" in capsys.readouterr().err
 
-    monkeypatch.setattr(cli.sys, "argv", [*args, "--force"])
+    monkeypatch.setattr(cli.sys, "argv", [*args, force_flag])
     cli.main()
     result = capsys.readouterr()
     assert result.err == ""
