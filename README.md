@@ -98,6 +98,7 @@ python -m pytest
 ### Common flags
 
 - `--path` (repeatable; defaults to config values)
+- `--force` (scan ignored target directories for this run)
 - `--exclude-hidden` / `--no-exclude-hidden` (toggle hidden subfolders)
 - `--max-workers` (parallelism for Git checks, default: config value)
 
@@ -118,6 +119,15 @@ Repeat the `path=` line to configure multiple scan roots.
 You can also create an ignore file at `~/.config/repo-check/ignore` to skip folders. Each line is a folder
 path; absolute paths are used as-is, and relative paths are resolved against each `--path` scan root.
 Blank lines and lines starting with `#` are ignored.
+
+To scan an ignored target directory, use `--force`:
+
+```bash
+repo-check --path "$HOME/workspaces/archive" --force
+```
+
+Each ignored target is scanned as a separate root. Ignore entries for other folders,
+including separately ignored subfolders of that root, still apply.
 
 ## Output legend
 

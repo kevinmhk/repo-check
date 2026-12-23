@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 import repo_check.cli as cli
 
 
@@ -82,9 +84,47 @@ def test_find_ignored_targets_resolves_paths(tmp_path: Path) -> None:
     target = base / "nested"
     target.mkdir()
 
-    targets = [str(base), str(target)]
+    descendant = target / "descendant"
+    targets = [str(base), str(target), str(descendant)]
     ignore_entries = ["nested"]
 
     ignored = cli._find_ignored_targets(targets, ignore_entries)
 
-    assert ignored == [str(target)]
+    assert ignored == [str(target), str(descendant)]
+
+
+@pytest.mark.parametrize("include_parent", [False, True])
+def test_force_scans_ignored_target(
+    tmp_path: Path, monkeypatch, capsys, include_parent
+):
+    archive = tmp_path / "archive"
+    (archive / "visible").mkdir(parents=True)
+    (archive / "ignored-child").mkdir()
+    (tmp_path / "ignored-sibling").mkdir()
+
+    monkeypatch.setattr(
+        cli,
+        "_ensure_config",
+        lambda: {"exclude_hidden": "false", "max_workers": "1"},
+    )
+    archive_ignore = "archive" if include_parent else str(archive)
+    monkeypatch.setattr(
+        cli,
+        "_load_ignore_entries",
+        lambda: [archive_ignore, "ignored-child", "ignored-sibling"],
+    )
+    args = ["repo-check", "--path", str(archive)]
+    if include_parent:
+        args.extend(["--path", str(tmp_path)])
+
+    monkeypatch.setattr(cli.sys, "argv", args)
+    with pytest.raises(SystemExit) as error:
+        cli.main()
+    assert error.value.code == 2
+    assert f"target path is also ignored: {archive}" in capsys.readouterr().err
+
+    monkeypatch.setattr(cli.sys, "argv", [*args, "--force"])
+    cli.main()
+    result = capsys.readouterr()
+    assert result.err == ""
+    assert [line.split()[0] for line in result.out.splitlines()] == ["visible"]

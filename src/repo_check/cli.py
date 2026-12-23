@@ -8,7 +8,7 @@ import os
 import subprocess
 import sys
 from dataclasses import dataclass
-from typing import Iterable, List, Optional, Tuple
+from typing import Collection, Iterable, List, Optional, Tuple
 
 
 @dataclass(frozen=True)
@@ -175,18 +175,16 @@ def _resolve_ignore_paths(base_path: str, entries: List[str]) -> List[str]:
     return ignored
 
 
+def _is_within(path: str, directory: str) -> bool:
+    try:
+        return os.path.commonpath([path, directory]) == directory
+    except ValueError:
+        return False
+
+
 def _is_ignored(path: str, ignored_paths: List[str]) -> bool:
     """Return True when path is the same as or under any ignored path."""
-    if not ignored_paths:
-        return False
-    for ignored in ignored_paths:
-        try:
-            common = os.path.commonpath([path, ignored])
-        except ValueError:
-            continue
-        if common == ignored:
-            return True
-    return False
+    return any(_is_within(path, ignored) for ignored in ignored_paths)
 
 
 def _ensure_config() -> dict:
@@ -360,20 +358,27 @@ def _build_scan_list(
     target_paths: List[str],
     include_hidden: bool,
     ignore_entries: List[str],
+    forced_targets: Collection[str] = (),
 ) -> List[Tuple[str, str]]:
     names_and_paths: List[Tuple[str, str]] = []
     target_set = set(target_paths)
     root_targets = [
-        path for path in target_paths if not _has_ancestor(path, target_set)
+        path
+        for path in target_paths
+        if path in forced_targets or not _has_ancestor(path, target_set)
     ]
 
     def add_for_base(base_path: str, prefix: str) -> None:
         ignored_paths = _resolve_ignore_paths(base_path, ignore_entries)
+        if base_path in forced_targets:
+            ignored_paths = [
+                path for path in ignored_paths if not _is_within(base_path, path)
+            ]
         entries = _list_subfolders(base_path, include_hidden, ignored_paths)
         for name, path in entries:
             display = f"{prefix}{name}"
             names_and_paths.append((display, path))
-            if path in target_set:
+            if path in target_set and path not in forced_targets:
                 add_for_base(path, f"{prefix}└─ ")
 
     for base_path in root_targets:
@@ -386,16 +391,12 @@ def _find_ignored_targets(
     target_paths: List[str],
     ignore_entries: List[str],
 ) -> List[str]:
-    ignored_targets: List[str] = []
-    seen: set[str] = set()
-    target_set = set(target_paths)
-    for base_path in target_paths:
-        ignored_paths = _resolve_ignore_paths(base_path, ignore_entries)
-        for target in target_set:
-            if target in ignored_paths and target not in seen:
-                seen.add(target)
-                ignored_targets.append(target)
-    return ignored_targets
+    ignored_paths = [
+        path
+        for base_path in target_paths
+        for path in _resolve_ignore_paths(base_path, ignore_entries)
+    ]
+    return [target for target in target_paths if _is_ignored(target, ignored_paths)]
 
 
 def _render_lines(
@@ -621,6 +622,11 @@ def build_parser(defaults: dict) -> argparse.ArgumentParser:
         help="Target directory to scan (repeatable; defaults to configured paths).",
     )
     parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Scan ignored target directories while applying other ignore rules.",
+    )
+    parser.add_argument(
         "--exclude-hidden",
         action=argparse.BooleanOptionalAction,
         default=defaults["exclude_hidden"] == "true",
@@ -656,14 +662,20 @@ def main() -> None:
 
     ignore_entries = _load_ignore_entries()
     ignored_targets = _find_ignored_targets(target_paths, ignore_entries)
-    if ignored_targets:
+    if ignored_targets and not args.force:
         for target in ignored_targets:
             print(
                 f"Error: target path is also ignored: {target}",
                 file=sys.stderr,
             )
+        print("Use --force to scan ignored target directories.", file=sys.stderr)
         sys.exit(2)
-    names_and_paths = _build_scan_list(target_paths, include_hidden, ignore_entries)
+    names_and_paths = _build_scan_list(
+        target_paths,
+        include_hidden,
+        ignore_entries,
+        forced_targets=set(ignored_targets),
+    )
     if not names_and_paths:
         print("No subfolders found.")
         return
